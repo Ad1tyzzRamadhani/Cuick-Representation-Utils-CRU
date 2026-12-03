@@ -246,7 +246,7 @@ void SemanticAnalyzer::validateDeclarations(
                 std::unordered_set<std::string> params;
                 for (const auto& p : h.params) {
                     validateType(p.type, p.location);
-                    if (!params.insert(p.name).second)
+                    if (!p.name.empty() && !params.insert(p.name).second)
                         report(p.location, "Duplicate parameter '" + p.name + "'");
                 }
             }
