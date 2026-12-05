@@ -264,8 +264,8 @@ public:
     explicit Generator(Module module) : module_(std::move(module)) {
         for (const auto& d : module_.declarations) {
             if (auto p = std::get_if<StructDecl>(&d)) { 
-                std::cerr << "[STRUCT-DBG] add StructDecl name=\"" << p->name
-                          << "\" (len=" << p->name.size() << "), fields=" << p->fields.size() << "\n";
+                /*std::cerr << "[STRUCT-DBG] add StructDecl name=\"" << p->name
+                          << "\" (len=" << p->name.size() << "), fields=" << p->fields.size() << "\n";*/
                 layouts_.structs[p->name] = p;
             } else if (auto p = std::get_if<UnionDecl>(&d)) layouts_.unions[p->name] = p;
         }
