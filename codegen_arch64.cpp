@@ -100,8 +100,8 @@ struct LayoutEngine {
             return {e.size * t.arraySize, e.alignment};
         }
         case TypeKind::Named: {
-            std::cerr << "[STRUCT-DBG] layout() lookup name=\"" << t.name
-                      << "\" (len=" << t.name.size() << ")\n";
+            /*std::cerr << "[STRUCT-DBG] layout() lookup name=\"" << t.name
+                      << "\" (len=" << t.name.size() << ")\n";*/
             auto si = structs.find(t.name);
             if (si != structs.end()) {
                 const auto& s = *si->second;
