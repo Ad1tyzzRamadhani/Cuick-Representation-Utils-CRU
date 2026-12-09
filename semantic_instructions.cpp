@@ -20,6 +20,45 @@ InstructionOverload(Functions...) -> InstructionOverload<Functions...>;
 
 } // namespace
 
+bool SemanticAnalyzer::resolveCallablePointer(
+    const ast::Operand& target,
+    const ast::SourceLocation& location
+) {
+    if (const auto* result = std::get_if<ast::ResultRef>(&target)) {
+        if (values_.count(result->name)) {
+            const auto& ty = values_.at(result->name);
+            if (!isPointer(ty)) {
+                report(
+                    location,
+                    "Indirect call target must have type ptr"
+                );
+            }
+            return true;
+        }
+
+        // Jika tidak ada di SSA values_, cek apakah merujuk ke fungsi/extern terdaftar
+        if (functions_.count(result->name)) {
+            return true;
+        }
+
+        report(
+            result->location,
+            "Use of undefined result '%" + result->name + "'"
+        );
+        return false;
+    }
+
+    const auto ty = operandType(target, location);
+    if (ty && !isPointer(*ty)) {
+        report(
+            location,
+            "Indirect call target must have type ptr"
+        );
+    }
+    return ty.has_value();
+}
+
+
 // ============================================================
 // Direct call
 // ============================================================
@@ -95,6 +134,7 @@ if (call.result && isVoid(call.returnType)) {
 void SemanticAnalyzer::validateCall(
 const ast::IndirectCallInst& call
 ) {
+resolveCallablePointer(call.function, call.location);
 const auto functionType = operandType(
 call.function,
 call.location
