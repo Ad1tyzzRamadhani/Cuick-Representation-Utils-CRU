@@ -550,6 +550,9 @@ Type inferOperandType(const Operand& op) {
     if (const auto* r = std::get_if<ResultRef>(&op)) {
         auto it = valueTypes_.find(r->name);
         if (it == valueTypes_.end()) {
+            if (functions_.count(r->name)) {
+                return Type(TypeKind::Ptr);
+            }
             unsupported("unknown SSA value %" + r->name);
         }
         if (it->second.kind == TypeKind::Array) {
@@ -705,7 +708,21 @@ void storeFloatResult(
     void loadOperand(const Operand& op, const std::string& reg, const Type& expected) {
         if (const auto* r = std::get_if<ResultRef>(&op)) {
             auto it = slots_.find(r->name);
-            if (it == slots_.end()) unsupported("unknown SSA value %" + r->name);
+            if (it == slots_.end()) {
+                if (functions_.count(r->name)) {
+                    os() << "    adrp x9, " << r->name << "\n";
+                    os() << "    add x9, x9, :lo12:" << r->name << "\n";
+                    if (reg != "x9") {
+                        if (!reg.empty() && reg[0] == 'w') {
+                            os() << "    mov " << reg << ", w9\n";
+                        } else {
+                            os() << "    mov " << reg << ", x9\n";
+                        }
+                    }
+                return;
+                }
+                unsupported("unknown SSA value %" + r->name);
+            }
             loadSlot(reg, it->second);
             return;
         }
