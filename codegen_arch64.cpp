@@ -1613,6 +1613,11 @@ void emitOne(const FloatCompareInst& x) {
 
             // Muat alamat fungsi sebelum menyiapkan argumen.
             loadOperand(call.function, "x16", Type(TypeKind::Ptr));
+            if (const auto* r = std::get_if<ResultRef>(&call.function)) {
+                if (allocaOffsets_.count(r->name)) {
+                    os() << "    ldr x16, [x16]\n";
+                }
+            }
 
             emitCallArguments(call.arguments);
 
