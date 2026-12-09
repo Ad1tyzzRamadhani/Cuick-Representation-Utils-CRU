@@ -468,6 +468,13 @@ std::optional<ast::Type> SemanticAnalyzer::operandType(
         auto it = values_.find(result->name);
 
         if (it == values_.end()) {
+            if (functions_.count(result->name)) {
+                ast::Type ptrType(ast::TypeKind::Ptr);
+                if (expected) {
+                    requireSame(ptrType, *expected, location, "Operand");
+                }
+                return ptrType;
+            }
             report(
                 result->location,
                 "Use of undefined result '%" + result->name + "'"
