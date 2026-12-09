@@ -69,7 +69,9 @@ private:
     void validateFunction(const ast::Function& function);
     void validateBlock(const ast::LabelBlock& block);
     void validateTerminator(const ast::Terminator& terminator);
-
+    bool resolveCallablePointer(
+    const ast::Operand& target,
+    const ast::SourceLocation& location);
     void checkInstruction(const ast::Instruction& instruction);
 
     std::optional<ast::Type> operandType(
