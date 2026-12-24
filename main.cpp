@@ -46,6 +46,8 @@ void printUsage(const char* progName) {
               << "  " << COLOR_GREEN << progName << COLOR_RESET << " <files...> " << COLOR_YELLOW << "-o" << COLOR_RESET << " <output>       " << COLOR_MAGENTA << "# Compile & Link (.cro/.o to Executable)" << COLOR_RESET << "\n"
               << "  " << COLOR_GREEN << progName << COLOR_RESET << " " << COLOR_YELLOW << "-cr" << COLOR_RESET << " <files...> " << COLOR_YELLOW << "-o" << COLOR_RESET << " <output.o>   " << COLOR_MAGENTA << "# Compile to Object File(s) only" << COLOR_RESET << "\n"
               << "  " << COLOR_GREEN << progName << COLOR_RESET << " <file.cro> " << COLOR_YELLOW << "-s" << COLOR_RESET << " <output.s>       " << COLOR_MAGENTA << "# Generate Assembly (.s) only" << COLOR_RESET << "\n\n"
+              << COLOR_BOLD << "FLAGS:" << COLOR_RESET << "\n"
+              << "  " << COLOR_YELLOW << "--comdbg" << COLOR_RESET << "                          " << COLOR_MAGENTA << "# Show compiler/build progress & success logs" << COLOR_RESET << "\n\n"
               << COLOR_BOLD << "EXAMPLES:" << COLOR_RESET << "\n"
               << "  " << progName << " main.cro add.cro -o main\n"
               << "  " << progName << " main.o utils.o -o main\n"
@@ -62,18 +64,37 @@ int main(int argc, char* argv[]) {
 
     bool compileOnly = false;
     bool assemblyOnly = false;
+    bool comdbg = false;
     int flagIndex = -1;
+
+    // Ekstrak flag --comdbg jika ada dan kumpulkan argumen non-comdbg
+    std::vector<std::string> args;
+    args.reserve(argc);
+    args.push_back(argv[0]);
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--comdbg") {
+            comdbg = true;
+        } else {
+            args.push_back(a);
+        }
+    }
+
+    if (args.size() < 4) {
+        printUsage(args[0].c_str());
+        return 1;
+    }
 
     // Cek apakah argumen pertama adalah flag khusus seperti -cr
     int startArg = 1;
-    if (std::string(argv[1]) == "-cr") {
+    if (args[1] == "-cr") {
         compileOnly = true;
         startArg = 2;
     }
 
     // Cari posisi flag output (-o atau -s)
-    for (int i = startArg; i < argc; ++i) {
-        std::string arg = argv[i];
+    for (int i = startArg; i < static_cast<int>(args.size()); ++i) {
+        const std::string& arg = args[i];
         if (arg == "-o" || arg == "-s") {
             flagIndex = i;
             if (arg == "-s") assemblyOnly = true;
@@ -83,22 +104,22 @@ int main(int argc, char* argv[]) {
 
     if (flagIndex == -1 || flagIndex == startArg) {
         std::cerr << COLOR_RED << "Error: Missing input files or valid output flag (-o / -s).\n" << COLOR_RESET;
-        printUsage(argv[0]);
+        printUsage(args[0].c_str());
         return 1;
     }
 
     // Kumpulkan semua file input di antara startArg dan flagIndex
     std::vector<std::string> inputFiles;
     for (int i = startArg; i < flagIndex; ++i) {
-        inputFiles.push_back(argv[i]);
+        inputFiles.push_back(args[i]);
     }
 
     // Ambil nama file output sesudah flag
-    if (flagIndex + 1 >= argc) {
+    if (flagIndex + 1 >= static_cast<int>(args.size())) {
         std::cerr << COLOR_RED << "Error: Missing output filename after flag.\n" << COLOR_RESET;
         return 1;
     }
-    std::string outputFilename = argv[flagIndex + 1];
+    std::string outputFilename = args[flagIndex + 1];
 
     // Validasi aturan logika flag -s (hanya untuk 1 file .cro)
     if (assemblyOnly) {
@@ -121,11 +142,15 @@ int main(int argc, char* argv[]) {
         if (hasEnding(file, ".o")) {
             // Jika filenya sudah berupa binary object (.o), langsung tampung untuk dilink
             objectFilesToLink.push_back(file);
-            std::cout << COLOR_GREEN << "[PASS] " << COLOR_RESET << "Using precompiled object: " << file << "\n";
-        } 
+            if (comdbg) {
+                std::cout << COLOR_GREEN << "[PASS] " << COLOR_RESET << "Using precompiled object: " << file << "\n";
+            }
+        }
         else if (hasEnding(file, ".cro")) {
-            std::cout << COLOR_YELLOW << "[BUILD] " << COLOR_RESET << "Processing CRU source: " << file << "\n";
-            
+            if (comdbg) {
+                std::cout << COLOR_YELLOW << "[BUILD] " << COLOR_RESET << "Processing CRU source: " << file << "\n";
+            }
+
             // 1. Baca source code .cro
             std::string source;
             try {
@@ -140,7 +165,7 @@ int main(int argc, char* argv[]) {
             cru::Parser parser(lexer.tokenize());
             cru::sem::SemanticAnalyzer semantic;
             auto module = parser.parseModule();
-            
+
             if (!semantic.analyze(module)) {
                 std::cerr << COLOR_RED << "Semantic analysis failed in " << file << ":" << COLOR_RESET << "\n";
                 for (const auto& msg : semantic.diagnostics()) {
@@ -163,7 +188,9 @@ int main(int argc, char* argv[]) {
                     return 1;
                 }
                 outFile << assembly;
-                std::cout << COLOR_GREEN << "Successfully generated assembly: " << outputFilename << COLOR_RESET << '\n';
+                if (comdbg) {
+                    std::cout << COLOR_GREEN << "Successfully generated assembly: " << outputFilename << COLOR_RESET << '\n';
+                }
                 return 0;
             }
 
@@ -193,9 +220,11 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
 
-            std::cout << COLOR_GREEN << "  -> Compiled to " << targetObjFile << COLOR_RESET << "\n";
+            if (comdbg) {
+                std::cout << COLOR_GREEN << "  -> Compiled to " << targetObjFile << COLOR_RESET << "\n";
+            }
             objectFilesToLink.push_back(targetObjFile);
-        } 
+        }
         else {
             std::cerr << COLOR_RED << "Error: Unknown file extension for '" << file << "'. Expected .cro or .o" << COLOR_RESET << "\n";
             return 1;
@@ -204,12 +233,16 @@ int main(int argc, char* argv[]) {
 
     // Jika flag -cr aktif, proses berhenti di sini karena hanya ingin membuat file objek (.o)
     if (compileOnly) {
-        std::cout << COLOR_BOLD << COLOR_GREEN << "Successfully compiled all source files into object file(s)!" << COLOR_RESET << "\n";
+        if (comdbg) {
+            std::cout << COLOR_BOLD << COLOR_GREEN << "Successfully compiled all source files into object file(s)!" << COLOR_RESET << "\n";
+        }
         return 0;
     }
 
     // 5. Tahap Linking menggunakan ld untuk menggabungkan seluruh file .o menjadi Executable
-    std::cout << COLOR_YELLOW << "[LINK] " << COLOR_RESET << "Linking objects into executable: " << outputFilename << "\n";
+    if (comdbg) {
+        std::cout << COLOR_YELLOW << "[LINK] " << COLOR_RESET << "Linking objects into executable: " << outputFilename << "\n";
+    }
     std::string linkCmd = "ld";
     for (const auto& obj : objectFilesToLink) {
         linkCmd += " " + obj;
@@ -223,6 +256,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << COLOR_BOLD << COLOR_GREEN << "SUCCESS! Executable created: " << outputFilename << COLOR_RESET << "\n";
+    if (comdbg) {
+        std::cout << COLOR_BOLD << COLOR_GREEN << "SUCCESS! Executable created: " << outputFilename << COLOR_RESET << "\n";
+    }
     return 0;
 }
