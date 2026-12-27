@@ -399,17 +399,21 @@ std::string getOrCreateStringLabel(const std::string& text) {
         for (const auto& b : f.blocks) blockLabels_[b.name] = localLabel(b.name);
         unsigned intReg = 0;
         unsigned fpReg = 0;
+        unsigned stackArgIndex = 0;
         // Parameters and every SSA result get a stable stack slot.
         for (std::size_t i = 0; i < f.header.params.size(); ++i) {
             const auto& p = f.header.params[i];
             auto off = slots_.at(p.name);
             if (isScalarFloat(p.type)) {
                 if (fpReg >= 8) {
-                    unsupported("more than 8 floating-point parameters (stack parameter ABI is not implemented)");
+                    const std::string freg = floatReg(std::to_string(fpReg), p.type);
+                    storeFloatResult(freg, p.type, off);
+                    ++fpReg;
+                } else {
+                    const std::uint64_t incoming = 16 + static_cast<std::uint64_t>(stackArgIndex++) * 8;
+                    os() << "    ldr x9, [x29, #" << incoming << "]\n";
+                    storeSlot(isFloat32(p.type) ? "w9" : "x9", off);
                 }
-                const std::string freg = floatReg(std::to_string(fpReg), p.type);
-                storeFloatResult(freg, p.type, off);
-                ++fpReg;
             } else if (isIntegerLike(p.type)) {
                 if (intReg < 8) {
                     const std::string reg = (bitWidth(p.type, layouts_) <= 32) ? "w" + std::to_string(intReg) : "x" + std::to_string(intReg);
