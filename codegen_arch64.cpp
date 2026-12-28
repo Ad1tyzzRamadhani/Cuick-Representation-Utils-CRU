@@ -1,4 +1,3 @@
-
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -208,7 +207,8 @@ unsigned bitWidth(const Type& t, const LayoutEngine& layouts) {
     case TypeKind::I16: case TypeKind::U16: return 16;
     case TypeKind::I32: case TypeKind::U32: case TypeKind::F32: return 32;
     case TypeKind::I64: case TypeKind::U64: case TypeKind::ISize:
-    case TypeKind::USize: case TypeKind::F64: case TypeKind::Ptr: return 64;
+    case TypeKind::USize: case TypeKind::F64: case TypeKind::Ptr:
+    case TypeKind::Array: return 64;
     case TypeKind::Bool: return 32;
     case TypeKind::Named: {
         auto l = layouts.layout(t);
@@ -1133,8 +1133,11 @@ void emitOne(const FloatCompareInst& x) {
     }
 
     if (isScalarFloat(x.type)) {
-        const std::string freg = floatReg("0", x.type);
-        os() << "    ldr " << freg << ", [x10]\n";
+        const bool single = isFloat32(x.type);
+        const std::string reg = single ? "w9" : "x9";
+        const std::string freg = single ? "s0" : "d0";
+        os() << "    ldr " << reg << ", [x10]\n";
+        os() << "    fmov " << freg << ", " << reg << "\n";
         storeFloatResult(freg, x.type, slots_.at(x.result.name));
         return;
     }
@@ -1199,6 +1202,16 @@ void emitOne(const FloatCompareInst& x) {
     return;
     }
 
+    if (isScalarFloat(x.type)) {
+        const bool single = isFloat32(x.type);
+        const std::string freg = single ? "s0" : "d0";
+        const std::string reg = single ? "w9" : "x9";
+        loadFloatOperand(x.value, freg, x.type);
+        os() << "    fmov " << reg << ", " << freg << "\n";
+        loadOperand(x.address, "x10", Type(TypeKind::Ptr));
+        os() << "    str " << reg << ", [x10]\n";
+        return;
+    }
 
     // x9 = nilai yang akan disimpan.
     const bool narrow = bitWidth(x.type, layouts_) <= 32;
@@ -1799,11 +1812,31 @@ void emitInitializer(const Initializer& init, TypeLayout currentLayout) {
             }
         } else if (const auto* arrPtr = std::get_if<std::shared_ptr<ArrayLiteral>>(&init)) {
             if (*arrPtr) {
-                std::uint64_t elemSize = currentLayout.size / (*arrPtr)->elements.size();
+                const auto& elems = (*arrPtr)->elements;
+                if (elems.empty()) return;
+
+                std::uint64_t elemSize = currentLayout.size / elems.size();
                 if (elemSize == 0) elemSize = 1;
                 TypeLayout elemLayout{elemSize, currentLayout.alignment};
 
-                for (const auto& elem : (*arrPtr)->elements) {
+                for (const auto& elem : elems) {
+                    if (const auto* fLit = std::get_if<Literal>(&elem)) {
+                        if (fLit->kind == LiteralKind::Float) {
+                            if (elemLayout.size == 4) {
+                                float val = std::stof(fLit->text);
+                                std::uint32_t bits;
+                                std::memcpy(&bits, &val, sizeof(bits));
+                                os() << "    .word " << bits << "\n";
+                                continue;
+                            } else if (elemLayout.size == 8) {
+                                double val = std::stod(fLit->text);
+                                std::uint64_t bits = 0;
+                                std::memcpy(&bits, &val, sizeof(bits));
+                                os() << "    .xword " << bits << "\n";
+                                continue;
+                            }
+                        }
+                    }
                     emitInitializer(elem, elemLayout);
                 }
             }
